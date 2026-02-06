@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本土适生景观设计生成器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/loaders/GLTFLoader.min.js"></script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #6b7280; border-radius: 3px; }
+        ::-webkit-scrollbar-track { background: #f3f4f6; }
+        #canvas { border: 2px solid #1f2937; background: #f9fafb; }
+        #resultCanvas { border: 1px solid #e5e7eb; }
+        #scene3d { height: 600px; border: 1px solid #e5e7eb; border-radius: 4px; }
+        .btn-hover { transition: all 0.2s; }
+        .btn-hover:hover { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .season-btn.active, .region-btn.active { background-color: #10b981; color: white; }
+        .plant-item { cursor: pointer; transition: background 0.2s; }
+        .plant-item:hover { background-color: #f3f4f6; }
+        .value-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; margin: 1px; }
+        .tag-honey { background: #fef3c7; color: #d97706; }
+        .tag-host { background: #dbeafe; color: #1d4ed8; }
+        .tag-eco { background: #d1fae5; color: #065f46; }
+        .tag-water { background: #e0e7ff; color: #4f46e5; }
+        .tag-wind { background: #fce7f3; color: #be185d; }
+        .photo-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; align-items: center; justify-content: center; padding: 20px; }
+        .photo-content { background: white; padding: 24px; border-radius: 8px; max-width: 90%; max-height: 85%; overflow-y: auto; }
+        .photo-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+        .photo-gallery img { max-width: 100%; height: 180px; object-fit: cover; border-radius: 4px; border: 1px solid #e5e7eb; }
+        .close-btn { position: absolute; top: 20px; right: 30px; color: white; font-size: 32px; cursor: pointer; transition: color 0.2s; }
+        .close-btn:hover { color: #10b981; }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#10b981',
+                        secondary: '#3b82f6',
+                        neutral: '#1f2937',
+                        light: '#f3f4f6',
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 text-neutral min-h-screen flex flex-col">
+<header class="bg-white shadow-sm py-4 px-6">
+    <div class="container mx-auto flex justify-between items-center">
+        <h1 class="text-xl md:text-2xl font-bold flex items-center">
+            <i class="fa fa-leaf text-primary mr-2"></i>本土适生景观设计生成器
+        </h1>
+        <p class="text-gray-600 hidden md:block">区域适配·生态高值·平面三维对照</p>
+    </div>
+</header>
+
+<main class="flex-grow container mx-auto py-6 px-4">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <!-- 左侧参数面板 -->
+        <div class="bg-white rounded-lg shadow p-5">
+            <h2 class="text-lg font-semibold mb-4"><i class="fa fa-cog text-secondary mr-1"></i>设计参数</h2>
+            <form id="paramForm" class="space-y-4">
+                <!-- 新增区域选择器 -->
+                <div>
+                    <label class="block text-sm mb-1">适配区域</label>
+                    <div class="flex flex-wrap gap-1 region-wrap">
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover active" data-region="east">华东</button>
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover" data-region="north">华北</button>
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover" data-region="south">华南</button>
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover" data-region="central">华中</button>
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover" data-region="southwest">西南</button>
+                        <button type="button" class="region-btn px-2 py-1 border rounded text-xs btn-hover" data-region="northwest">西北</button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm mb-1">网格尺寸(m/格)</label>
+                    <select name="gridSize" class="w-full px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-primary">
+                        <option value="0.5">0.5×0.5</option>
+                        <option value="1" selected>1×1</option>
+                        <option value="2">2×2</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">场地光照</label>
+                    <select name="light" class="w-full px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-primary">
+                        <option value="full">全日照</option><option value="half" selected>半日照</option><option value="shade">遮阴</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">土壤类型</label>
+                    <select name="soil" class="w-full px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-primary">
+                        <option value="sandy">砂质土</option><option value="clay">黏质土</option><option value="loam" selected>壤土</option><option value="wet">湿地</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">场地类型</label>
+                    <select name="siteType" class="w-full px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-primary">
+                        <option value="garden" selected>庭院</option><option value="park">公园</option><option value="greenbelt">绿带</option><option value="wetland">湿地</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">设计偏好</label>
+                    <select name="prefer" class="w-full px-3 py-2 border rounded focus:outline-none focus:ring-1 focus:ring-primary">
+                        <option value="ecology" selected>生态优先</option><option value="beauty">美观优先</option><option value="practical">实用优先</option><option value="mix">综合</option>
+                    </select>
+                </div>
+
+                <div class="pt-3 border-t">
+                    <h3 class="text-sm font-semibold mb-2">绘图工具</h3>
+                    <div class="flex flex-wrap gap-2 mb-3">
+                        <button type="button" id="btnPlant" class="px-2 py-1 bg-primary text-white rounded btn-hover active" data-type="plant">种植</button>
+                        <button type="button" id="btnPath" class="px-2 py-1 bg-gray-400 text-white rounded btn-hover" data-type="path">路径</button>
+                        <button type="button" id="btnForbid" class="px-2 py-1 bg-red-500 text-white rounded btn-hover" data-type="forbid">禁建</button>
+                        <button type="button" id="btnErase" class="px-2 py-1 bg-gray-200 rounded btn-hover" data-type="erase">擦除</button>
+                    </div>
+                    <div class="flex gap-2 items-center">
+                        <div><label class="text-xs">宽</label><input type="number" id="canvasW" value="24" min="10" max="40" class="w-14 px-2 py-1 border rounded focus:outline-none focus:ring-1 focus:ring-primary"></div>
+                        <div><label class="text-xs">高</label><input type="number" id="canvasH" value="16" min="10" max="30" class="w-14 px-2 py-1 border rounded focus:outline-none focus:ring-1 focus:ring-primary"></div>
+                        <button type="button" id="btnResize" class="px-2 py-1 bg-secondary text-white rounded text-xs btn-hover">重设</button>
+                    </div>
+                </div>
+
+                <div class="pt-3 border-t flex flex-col gap-2">
+                    <button type="button" id="btnGenerate" class="py-2 bg-primary text-white rounded font-medium btn-hover">
+                        <i class="fa fa-magic mr-1"></i>生成方案
+                    </button>
+                    <button type="button" id="btnReset" class="py-2 bg-gray-200 rounded btn-hover">清空</button>
+                    <button type="button" id="btnExport" class="py-2 bg-secondary text-white rounded btn-hover">导出截图</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- 右侧主区域 -->
+        <div class="lg:col-span-3 space-y-6">
+            <!-- 手绘区 -->
+            <div class="bg-white rounded-lg shadow p-5">
+                <h3 class="text-base font-semibold mb-2"><i class="fa fa-pencil text-secondary mr-1"></i>场地手绘</h3>
+                <div class="flex justify-center"><canvas id="canvas"></canvas></div>
+            </div>
+
+            <!-- 平面 + 三维 对照展示 -->
+            <div id="resultArea" class="hidden">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="font-semibold">方案对照展示</h3>
+                    <div class="flex gap-2">
+                        <button class="season-btn px-3 py-1 rounded border active" data-season="spring">春</button>
+                        <button class="season-btn px-3 py-1 rounded border" data-season="summer">夏</button>
+                        <button class="season-btn px-3 py-1 rounded border" data-season="autumn">秋</button>
+                        <button class="season-btn px-3 py-1 rounded border" data-season="winter">冬</button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- 平面 -->
+                    <div class="bg-white p-3 rounded shadow">
+                        <p class="text-sm mb-1">平面方案</p>
+                        <div class="flex justify-center"><canvas id="resultCanvas"></canvas></div>
+                    </div>
+                    <!-- 三维 -->
+                    <div class="bg-white p-3 rounded shadow">
+                        <p class="text-sm mb-1">三维季相模拟</p>
+                        <div id="scene3d"></div>
+                    </div>
+                </div>
+                <!-- 说明与植物表 -->
+                <div class="bg-white p-4 rounded shadow mt-4 grid md:grid-cols-2 gap-4">
+                    <div id="resultDesc" class="text-sm space-y-2 bg-gray-50 p-3 rounded"></div>
+                    <div id="plantList" class="text-sm space-y-1 bg-gray-50 p-3 rounded"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<!-- 植物照片模态框 -->
+<div class="photo-modal" id="photoModal">
+    <span class="close-btn" id="closeModal">&times;</span>
+    <div class="photo-content">
+        <h3 id="modalPlantName" class="text-lg font-semibold mb-2"></h3>
+        <div id="valueTagsContainer" class="flex flex-wrap gap-1 mb-3"></div>
+        <div class="photo-gallery" id="modalPhotoGallery"></div>
+    </div>
+</div>
+
+<footer class="bg-white py-4 text-center text-sm text-gray-600 mt-6">
+    本土适生景观生成器 © 2026 | 数据来源：PPBC/CFH/国家原生植物库 | 适配全国六大区域
+</footer>
+
+<script>
+    // 基础全局变量
+    let canvas, ctx, resultCanvas, resultCtx;
+    let gridSize = 20;
+    let canvasW = 24, canvasH = 16;
+    let drawType = 'plant';
+    let isDrawing = false;
+    let markedArea = [];
+    let currentSeason = 'spring';
+    let currentRegion = 'east';
+
+    const colorMap = {
+        plant: '#10b981', path: '#d1d5db', forbid: '#ef4444', erase: '#f9fafb'
+    };
+
+    // 一、六大区本土高价值授粉/生态植物库（全部整合）
+    const plantEastChina = [
+        {name: "浙江樟",family: "樟科",ppbc: "https://img9.iplant.cn/image2/2020/05/10/8022111_20200510112233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190510/20190510142233_11223.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/zhejiangzhang.gltf",soil: ["loam","sand"],light: ["half","full"],value: ["ecology","honey","wind"],season: ["spring","summer"]},
+        {name: "檵木",family: "金缕梅科",ppbc: "https://img9.iplant.cn/image2/2021/04/05/9111222_20210405102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200405/20200405112233_22334.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/jimu.gltf",soil: ["sand","loam"],light: ["full","half"],value: ["honey","host","ecology"],season: ["spring"]},
+        {name: "茅莓",family: "蔷薇科",ppbc: "https://img9.iplant.cn/image2/2022/05/20/9722333_20220520152233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20210520/20210520162233_33445.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/maomei.gltf",soil: ["sand","loam","clay"],light: ["full","half"],value: ["honey","host","ecology"],season: ["spring","summer"]},
+        {name: "海州常山",family: "马鞭草科",ppbc: "https://img9.iplant.cn/image2/2021/08/10/9333444_20210810142233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200810/20200810152233_44556.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/haizhouchangshan.gltf",soil: ["loam","sand","wet"],light: ["full","half"],value: ["honey","host","water"],season: ["summer","autumn"]},
+        {name: "紫花地丁",family: "堇菜科",ppbc: "https://img9.iplant.cn/image2/2020/03/10/7911222_20200310102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190310/20190310112233_55667.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/zihuadiding.gltf",soil: ["loam","sand"],light: ["half","shade"],value: ["honey","ecology"],season: ["spring"]},
+        {name: "水烛香蒲",family: "香蒲科",ppbc: "https://img9.iplant.cn/image2/2021/06/15/9222333_20210615112233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200615/20200615122233_66778.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/shuizhuxiangpu.gltf",soil: ["wet"],light: ["full"],value: ["water","ecology","honey"],season: ["summer"]}
+    ];
+    const plantNorthChina = [
+        {name: "荆条",family: "马鞭草科",ppbc: "https://img9.iplant.cn/image2/2020/07/05/8311222_20200705102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190705/20190705112233_77889.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/jingtiao.gltf",soil: ["sand","loam"],light: ["full"],value: ["honey","host","wind"],season: ["summer"]},
+        {name: "酸枣",family: "鼠李科",ppbc: "https://img9.iplant.cn/image2/2021/05/20/9122333_20210520112233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200520/20200520122233_88990.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/suanzao.gltf",soil: ["sand","loam","clay"],light: ["full"],value: ["honey","ecology","wind"],season: ["spring"]},
+        {name: "蚂蚱腿子",family: "菊科",ppbc: "https://img9.iplant.cn/image2/2022/04/10/9611222_20220410102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20210410/20210410112233_99001.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/mazhatuizi.gltf",soil: ["sand","loam"],light: ["full","half"],value: ["honey","host","ecology"],season: ["spring"]}
+    ];
+    const plantSouthChina = [
+        {name: "朱缨花",family: "豆科",ppbc: "https://img9.iplant.cn/image2/2021/03/20/9011222_20210320102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200320/20200320112233_10112.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/zhuyinghua.gltf",soil: ["loam","sand"],light: ["full"],value: ["honey","ecology"],season: ["spring","summer"]},
+        {name: "鱼藤",family: "豆科",ppbc: "https://img9.iplant.cn/image2/2022/06/10/9711222_20220610102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20210610/20210610112233_21223.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/yuteng.gltf",soil: ["loam","sand"],light: ["full","half"],value: ["host","honey","ecology"],season: ["summer"]}
+    ];
+    const plantCentralChina = [
+        {name: "野山楂",family: "蔷薇科",ppbc: "https://img9.iplant.cn/image2/2020/05/20/8011222_20200520102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190520/20190520112233_54556.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/yeshanzha.gltf",soil: ["loam","sand","clay"],light: ["full","half"],value: ["honey","host","ecology"],season: ["spring"]},
+        {name: "鸭跖草",family: "鸭跖草科",ppbc: "https://img9.iplant.cn/image2/2021/06/20/9211222_20210620102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200620/20200620112233_65667.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/yazhicao.gltf",soil: ["loam","wet"],light: ["half","shade"],value: ["honey","water","ecology"],season: ["summer","autumn"]}
+    ];
+    const plantSouthwestChina = [
+        {name: "马缨杜鹃",family: "杜鹃花科",ppbc: "https://img9.iplant.cn/image2/2020/04/20/7922333_20200420102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190420/20190420112233_32334.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/mayingdujuan.gltf",soil: ["loam","sand"],light: ["half","shade"],value: ["honey","host","ecology"],season: ["spring"]},
+        {name: "滇白前",family: "石竹科",ppbc: "https://img9.iplant.cn/image2/2021/07/10/9211222_20210710102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20200710/20200710112233_43445.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/dianbaiqian.gltf",soil: ["loam","sand"],light: ["full","half"],value: ["honey","ecology"],season: ["summer","autumn"]}
+    ];
+    const plantNorthwestChina = [
+        {name: "沙棘",family: "胡颓子科",ppbc: "https://img9.iplant.cn/image2/2020/08/10/8311222_20200810102233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190810/20190810112233_76778.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/shaji.gltf",soil: ["sand","loam"],light: ["full"],value: ["honey","wind","water","ecology"],season: ["summer","autumn"]},
+        {name: "柽柳",family: "柽柳科",ppbc: "https://img9.iplant.cn/image2/2020/07/15/8333123_20200715162233.JPG",cfh: "https://pic.cfh.ac.cn/Picture/20190710/20190710153322_4455.jpg",modelUrl: "https://cdn.jsdelivr.net/gh/chenxiaoyao621/plant-models@main/chengliu.gltf",soil: ["sand","clay","wet"],light: ["full"],value: ["water","wind","honey","ecology"],season: ["summer"]}
+    ];
+
+    // 二、结构化植物库（区域+光照+土壤）
+    const plantDB = {
+        east: {full: plantEastChina.filter(p=>p.light.includes("full")),half: plantEastChina.filter(p=>p.light.includes("half")),shade: plantEastChina.filter(p=>p.light.includes("shade")),wet: plantEastChina.filter(p=>p.soil.includes("wet"))},
+        north: {full: plantNorthChina.filter(p=>p.light.includes("full")),half: plantNorthChina.filter(p=>p.light.includes("half")),shade: plantNorthChina.filter(p=>p.light.includes("shade")),wet: plantNorthChina.filter(p=>p.soil.includes("wet"))},
+        south: {full: plantSouthChina.filter(p=>p.light.includes("full")),half: plantSouthChina.filter(p=>p.light.includes("half")),shade: plantSouthChina.filter(p=>p.light.includes("shade")),wet: plantSouthChina.filter(p=>p.soil.includes("wet"))},
+        central: {full: plantCentralChina.filter(p=>p.light.includes("full")),half: plantCentralChina.filter(p=>p.light.includes("half")),shade: plantCentralChina.filter(p=>p.light.includes("shade")),wet: plantCentralChina.filter(p=>p.soil.includes("wet"))},
+        southwest: {full: plantSouthwestChina.filter(p=>p.light.includes("full")),half: plantSouthwestChina.filter(p=>p.light.includes("half")),shade: plantSouthwestChina.filter(p=>p.light.includes("shade")),wet: plantSouthwestChina.filter(p=>p.soil.includes("wet"))},
+        northwest: {full: plantNorthwestChina.filter(p=>p.light.includes("full")),half: plantNorthwestChina.filter(p=>p.light.includes("half")),shade: plantNorthwestChina.filter(p=>p.light.includes("shade")),wet: plantNorthwestChina.filter(p=>p.soil.includes("wet"))}
+    };
+
+    const siteRule = {
+        garden: '庭院：乔灌草搭配，季相丰富，低维护',
+        park: '公园：开阔草坪+遮阴乔木，满足通行与休憩',
+        greenbelt: '绿带：抗污染，引导视线，不遮挡交通',
+        wetland: '湿地：以水生植物为主，生态净化+亲水体验'
+    };
+    const valueTagMap = {honey: {cls: 'tag-honey', text: '蜜源'},host: {cls: 'tag-host', text: '寄主'},ecology: {cls: 'tag-eco', text: '生态'},water: {cls: 'tag-water', text: '耐水湿'},wind: {cls: 'tag-wind', text: '抗风'}};
+
+    // Three.js全局变量
+    let scene, camera, renderer, controls, gltfLoader;
+    let groundMesh, allPlants = [];
+
+    // DOM元素
+    const photoModal = document.getElementById('photoModal');
+    const modalPlantName = document.getElementById('modalPlantName');
+    const valueTagsContainer = document.getElementById('valueTagsContainer');
+    const modalPhotoGallery = document.getElementById('modalPhotoGallery');
+    const closeModal = document.getElementById('closeModal');
+
+    // 初始化
+    window.onload = () => { initCanvas(); bindEvents(); init3D(); initModal(); initRegionBtns(); };
+
+    // 区域按钮初始化
+    function initRegionBtns() {
+        document.querySelectorAll('.region-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.region-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentRegion = btn.dataset.region;
+            });
+        });
+    }
+
+    // 画布初始化
+    function initCanvas() {
+        canvas = document.getElementById('canvas');
+        ctx = canvas.getContext('2d');
+        resultCanvas = document.getElementById('resultCanvas');
+        resultCtx = resultCanvas.getContext('2d');
+        resizeCanvas();
+    }
+
+    function resizeCanvas() {
+        canvas.width = canvasW * gridSize;
+        canvas.height = canvasH * gridSize;
+        resultCanvas.width = canvas.width;
+        resultCanvas.height = canvas.height;
+        markedArea = []; drawGrid();
+    }
+
+    function drawGrid() {
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+        ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 0.5;
+        for(let x=0;x<=canvas.width;x+=gridSize){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke(); }
+        for(let y=0;y<=canvas.height;y+=gridSize){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke(); }
+        drawMarkedArea();
+    }
+
+    function drawMarkedArea() {
+        markedArea.forEach(({x,y,type}) => {
+            ctx.fillStyle = colorMap[type];
+            ctx.fillRect(x*gridSize, y*gridSize, gridSize, gridSize);
+        });
+    }
+
+    // 3D场景初始化
+    function init3D() {
+        const container = document.getElementById('scene3d');
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(55, container.clientWidth/container.clientHeight, 0.1, 2000);
+        renderer = new THREE.WebGLRenderer({antialias:true});
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        container.appendChild(renderer.domElement);
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        gltfLoader = new THREE.GLTFLoader();
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(100,200,100); scene.add(dirLight);
+        scene.add(new THREE.AmbientLight(0xffffff,0.4));
+
+        groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(canvasW,canvasH), new THREE.MeshLambertMaterial({color:0xcfe5c8}));
+        groundMesh.rotation.x = -Math.PI/2; groundMesh.position.set(canvasW/2,0,canvasH/2); scene.add(groundMesh);
+
+        camera.position.set(canvasW/2,40,canvasH/2+40); camera.lookAt(canvasW/2,0,canvasH/2);
+        animate3D();
+    }
+
+    function animate3D() { requestAnimationFrame(animate3D); controls.update(); renderer.render(scene,camera); }
+    function clear3DPlants() { allPlants.forEach(m=>{scene.remove(m);m.geometry?.dispose();m.material?.dispose();}); allPlants = []; }
+
+    // 四季色彩
+    const seasonColors = {
+        spring: {tree:0x80d968,shrub:0x56c236,ground:0xcfe5c8,fog:0xe0f7ff},
+        summer: {tree:0x2d9b4c,shrub:0x22f33b,ground:0xa9d99f,fog:0xc8f0ff},
+        autumn: {tree:0xe67706,shrub:0xcf6919,ground:0xe6d5b0,fog:0xf0e6d2},
+        winter: {tree:0xccd5d0,shrub:0xb0b9b4,ground:0xe6ebe8,fog:0xf8f9fa}
+    };
+
+    // 三、智能适配算法：区域+光照+土壤筛选
+    function getMatchedPlants(params) {
+        const regionPlants = plantDB[currentRegion];
+        let baseList = regionPlants[params.light] || [];
+        if(params.soil === 'wet') baseList = regionPlants.wet || [];
+        return baseList.filter(p => p.soil.includes(params.soil) || p.soil.includes('wet')).slice(0,6);
+    }
+
+    // 生成3D植物
+    function generate3DPlants(season, params) {
+        clear3DPlants();
+        const sc = seasonColors[season];
+        groundMesh.material.color.setHex(sc.ground);
+        renderer.setClearColor(sc.fog);
+        const plants = getMatchedPlants(params);
+        if(plants.length === 0) return;
+
+        markedArea.forEach(({x,y,type}) => {
+            if(type !== 'plant') return;
+            const wx = x + 0.5, wz = y + 0.5;
+            const plant = plants[Math.floor(Math.random()*plants.length)];
+            gltfLoader.load(plant.modelUrl, (gltf) => {
+                const mesh = gltf.scene;
+                mesh.traverse(c => c.isMesh && (c.material.color.setHex(plant.value.includes('honey')?sc.tree:sc.shrub)));
+                mesh.scale.set(0.7,0.7,0.7); mesh.position.set(wx,0,wz);
+                scene.add(mesh); allPlants.push(mesh);
+            }, undefined, (e) => { console.error(e); createFallback(wx,wz,sc,Math.random()); });
+        });
+    }
+
+    function createFallback(x,z,sc,r) {
+        const h = r>0.7?3.5:r>0.3?1.4:0.2;
+        const geo = r>0.7?new THREE.ConeGeometry(0.8,h,8):r>0.3?new THREE.SphereGeometry(h/2,6,5):new THREE.BoxGeometry(0.4,0.2,0.4);
+        const mat = new THREE.MeshLambertMaterial({color: r>0.3?sc.tree:sc.shrub});
+        const m = new THREE.Mesh(geo,mat); m.position.set(x,h/2,z); scene.add(m); allPlants.push(m);
+    }
+
+    // 模态框与图片加载
+    function initModal() {
+        closeModal.onclick = () => photoModal.style.display = 'none';
+        window.onclick = e => e.target === photoModal && (photoModal.style.display = 'none');
+    }
+
+    function loadPlantPhotos(plant) {
+        modalPlantName.textContent = `${plant.name}（${plant.family}）`;
+        valueTagsContainer.innerHTML = '';
+        plant.value.forEach(v => {
+            const tag = valueTagMap[v];
+            if(tag) valueTagsContainer.innerHTML += `<span class="value-tag ${tag.cls}">${tag.text}</span>`;
+        });
+        modalPhotoGallery.innerHTML = '';
+        [plant.ppbc, plant.cfh, plant.ppbc.replace('.JPG','_1.JPG'), plant.ppbc.replace('.JPG','_2.JPG')].filter(Boolean).forEach(u => {
+            const img = document.createElement('img'); img.src=u; img.loading='lazy'; img.onerror=()=>img.style.display='none';
+            modalPhotoGallery.appendChild(img);
+        });
+        photoModal.style.display = 'flex';
+    }
+
+    // 获取参数
+    function getCurrentParams() {
+        return {
+            gridM: +paramForm.gridSize.value, light: paramForm.light.value,
+            soil: paramForm.soil.value, siteType: paramForm.siteType.value, prefer: paramForm.prefer.value
+        };
+    }
+
+    // 事件绑定
+    function bindEvents() {
+        document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => {
+            document.querySelectorAll('[data-type]').forEach(x=>x.classList.remove('active','bg-primary'));
+            b.classList.add('active','bg-primary'); drawType = b.dataset.type;
+        });
+        btnResize.onclick = () => { canvasW=Math.max(10,Math.min(40,+canvasW.value)); canvasH=Math.max(10,Math.min(30,+canvasH.value)); resizeCanvas(); };
+        canvas.onmousedown = ()=>isDrawing=true; canvas.onmousemove = e=>isDrawing&&drawCell(e); canvas.onmouseup=canvas.onmouseleave=()=>isDrawing=false;
+        btnReset.onclick = () => { markedArea=[]; drawGrid(); clear3DPlants(); resultArea.classList.add('hidden'); };
+        btnGenerate.onclick = doGenerate; btnExport.onclick = exportAll;
+        document.querySelectorAll('.season-btn').forEach(b=>b.onclick=()=>{
+            document.querySelectorAll('.season-btn').forEach(x=>x.classList.remove('active'));
+            b.classList.add('active'); currentSeason=b.dataset.season; generate3DPlants(currentSeason,getCurrentParams());
+        });
+    }
+
+    function drawCell(e) {
+        const r=canvas.getBoundingClientRect();
+        const x=Math.floor((e.clientX-r.left)/gridSize), y=Math.floor((e.clientY-r.top)/gridSize);
+        if(x<0||y<0||x>=canvasW||y>=canvasH)return;
+        const i=markedArea.findIndex(o=>o.x===x&&o.y===y);
+        i>-1?markedArea[i].type=drawType:markedArea.push({x,y,type:drawType}); drawGrid();
+    }
+
+    // 生成方案
+    function doGenerate() {
+        if(markedArea.length===0){alert('请先绘制场地种植区域');return;}
+        const p=getCurrentParams(); resultArea.classList.remove('hidden');
+        drawResult2D(); makeDesc(p); renderPlantList(p); generate3DPlants(currentSeason,p);
+    }
+
+    function drawResult2D() {
+        resultCtx.clearRect(0,0,resultCanvas.width,resultCanvas.height);
+        markedArea.forEach(({x,y,type})=>{resultCtx.fillStyle=colorMap[type];resultCtx.fillRect(x*gridSize,y*gridSize,gridSize,gridSize);});
+        resultCtx.strokeStyle='#e5e7eb';resultCtx.lineWidth=0.5;
+        for(let x=0;x<=resultCanvas.width;x+=gridSize){resultCtx.beginPath();resultCtx.moveTo(x,0);resultCtx.lineTo(x,resultCanvas.height);resultCtx.stroke();}
+        for(let y=0;y<=resultCanvas.height;y+=gridSize){resultCtx.beginPath();resultCtx.moveTo(0,y);resultCtx.lineTo(resultCanvas.width,y);resultCtx.stroke();}
+    }
+
+    // 渲染植物列表+价值标签
+    function renderPlantList(params) {
+        const list = getMatchedPlants(params);
+        let html='<p class="font-medium mb-2">适配本土植物（点击查看详情）</p>';
+        list.forEach(pl=>{
+            html+=`<p class="plant-item p-1 rounded" data-name="${pl.name}">${pl.name} <span class="text-xs text-gray-500">${pl.family}</span>`;
+            pl.value.forEach(v=>{const t=valueTagMap[v];t&&(html+=`<span class="value-tag ${t.cls}">${t.text}</span>`);});
+            html+='</p>';
+        });
+        plantList.innerHTML=html;
+        document.querySelectorAll('.plant-item').forEach(i=>i.onclick=()=>{
+            const name=i.dataset.name;
+            let tar=null;Object.values(plantDB).some(g=>Object.values(g).some(l=>tar=l.find(p=>p.name===name)||tar));
+            tar&&loadPlantPhotos(tar);
+        });
+    }
+
+    function makeDesc(p) {
+        const lightTxt={full:'全日照',half:'半日照',shade:'遮阴'}[p.light];
+        const soilTxt={sandy:'砂质土',clay:'黏质土',loam:'壤土',wet:'湿地'}[p.soil];
+        const regionTxt={east:'华东',north:'华北',south:'华南',central:'华中',southwest:'西南',northwest:'西北'}[currentRegion];
+        resultDesc.innerHTML=`
+            <p>适配区域：${regionTxt}｜${p.gridM}m/格｜${lightTxt}｜${soilTxt}</p>
+            <p>场地定位：${siteRule[p.siteType]}</p>
+            <p>设计策略：${p.prefer==='ecology'?'优先选用本土高生态价值植物，支持授粉者与生物多样性':'兼顾景观效果与适生性'}</p>
+        `;
+    }
+
+    function exportAll() {
+        html2canvas(resultArea,{scale:2,useCORS:true,backgroundColor:'#fff'}).then(c=>{
+            const a=document.createElement('a');a.href=c.toDataURL('image/png');
+            a.download=`本土适生景观方案_${currentRegion}_${new Date().getTime()}.png`;a.click();
+        });
+    }
+</script>
+</body>
+</html>
